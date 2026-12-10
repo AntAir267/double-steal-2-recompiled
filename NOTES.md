@@ -443,6 +443,24 @@ Native 48 (descriptor sets not bound, timestamp queries not reset); the previous
 same [verified: an A/B on the same machine]. They are the toolkit's to fix; NVIDIA's driver
 tolerates them.
 
+2026-12-10, on antbox bf2496bf (public 3b5e7ab; the translator and the function detector changed,
+so the code was regenerated: 10,441 functions, 14 new, none failed): the drive passes on both
+renderers on the RTX 4070 and the Radeon 880M, and the validation layers (RTX 4070) report no errors
+on either renderer, the 10 and 48 above fixed in the toolkit [verified: the drive's logs on each].
+In a window (not the headless drive) they report one, an image view made on a transfer-only image
+when the presenter's supersampling starts (VUID-VkImageViewCreateInfo-image-04441), passed to the
+toolkit.
+
+The logo film on that toolkit, whose video overlay was rewritten (position and size, held until
+the game stops it, BT.709 when asked): LOGO1.XMV is 640x480 YUY2 shown at 864x648 from 208,36 in
+the 720p frame, BT.601, no colour key, as before [verified: DS2_FILM_DUMP's register lines, and the
+window presenter's "video overlay" line]. The title flips no frame while it plays, so frame dumps
+never showed it; DS2_FILM_DUMP=<prefix> (recomp_hooks.c, tools/dev/film_check.sh) writes the
+overlay's frame every 500 ms through the toolkit's own composite: the logo, centred, colours as
+expected. It ends straight into the title: the overlay is down right after the play step returns,
+before the title's first flip at 5.7 s (as before), and nothing of it shows over the title in the
+frame dumps or the window shots [verified: the same runs].
+
 `--precache LIST XBE` builds the native renderer's shaders ahead of time and returns
 nvr_precache_main's result (4 without native selected). The launcher passes
 RECOMP_NVR_SHADER_LIST and RECOMP_NVR_SHADER_XBE when the download has a list.

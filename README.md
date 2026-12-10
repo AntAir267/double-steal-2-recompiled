@@ -23,11 +23,11 @@ This project has no connection to the game's makers or to Microsoft.
 - Played only on the author's computer: a GPD Win Max 2 (Ryzen AI 9 HX 370,
   Radeon 890M, Mesa RADV) on Kubuntu. The unattended check (`tools/check.sh`:
   build, then drive into mission 1) also passes on a Radeon 880M, on an NVIDIA
-  RTX 4070 with Vulkan's validation layers, and on a Steam Deck (the SteamOS
-  build); last run 2026-11-24. Expect problems elsewhere, and please report them
+  RTX 4070 with Vulkan's validation layers (2026-12-10), and on a Steam Deck
+  (the SteamOS build, 2026-11-24). Expect problems elsewhere, and please report them
   in Issues.
 - Toolkit: [antbox](https://github.com/AntAir267/antbox) (AntBox, the Xbox
-  toolkit) at commit 6c71b2d, named in `config/toolkit-commit`. The
+  toolkit) at commit 3b5e7ab, named in `config/toolkit-commit`. The
   0.1.0-alpha AppImage on the releases page is older (2026-11-01, antbox
   a461793) and was run only on the Win Max 2.
 - There is no Windows version yet.

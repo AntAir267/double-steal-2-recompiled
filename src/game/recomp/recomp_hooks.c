@@ -50,12 +50,93 @@ extern int ds2_skip_intro;              /* main.c */
 extern void sub_00102A20_gen(void);
 extern void sub_0008D820(void);         /* the player's destructor */
 extern void sub_0011ABB5(void);         /* operator delete */
+
+/* DS2_FILM_DUMP=<prefix> (a check's tool, tools/dev/film_check.sh): the title
+ * flips no frame while the film plays, so frame dumps never show it. Every
+ * 500 ms while the play step runs, and for 2 s after it returns, the
+ * overlay's latest frame is composited over black at the display's size by
+ * AntBox's own composite (xbox_pvideo_compose, the frame dumps' path) and
+ * written as <prefix>NN.bmp, with a log line of its registers; the log says
+ * when the overlay went down. */
+#include <pthread.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include "xbox_pvideo.h"
+static const char *s_film_prefix;
+static volatile int s_film_state;       /* 1 playing, 2 the play step returned */
+static pthread_t s_film_thread;
+
+static void film_bmp(const char *path, const uint32_t *px, uint32_t w, uint32_t h)
+{
+    uint8_t hd[54] = {'B', 'M'};
+    uint32_t size = 54 + w * h * 4, y;
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return;
+    hd[2] = (uint8_t)size; hd[3] = (uint8_t)(size >> 8); hd[4] = (uint8_t)(size >> 16);
+    hd[5] = (uint8_t)(size >> 24); hd[10] = 54; hd[14] = 40;
+    hd[18] = (uint8_t)w; hd[19] = (uint8_t)(w >> 8);
+    hd[22] = (uint8_t)h; hd[23] = (uint8_t)(h >> 8);
+    hd[26] = 1; hd[28] = 32;
+    fwrite(hd, 1, 54, f);
+    for (y = h; y-- > 0;)               /* bottom-up */
+        fwrite(px + (size_t)y * w, 4, w, f);
+    fclose(f);
+}
+
+static void *film_loop(void *arg)
+{
+    const uint32_t w = 1280, h = 720;   /* the 720p mode the checks run in */
+    uint32_t *px = malloc((size_t)w * h * 4);
+    unsigned n = 0, after_ms = 0, was_up = 0;
+    (void)arg;
+    while (px) {
+        struct xbox_pvideo_frame f;
+        int up = xbox_PvideoFrame(&f);
+        if (up) {
+            char path[512];
+            unsigned i;
+            for (i = 0; i < w * h; i++)
+                px[i] = 0xFF000000u;
+            xbox_pvideo_compose(&f, px, w, w, h, w, h);
+            snprintf(path, sizeof path, "%s%02u.bmp", s_film_prefix, n);
+            film_bmp(path, px, w, h);
+            fprintf(stderr, "[DS2] film frame %u (seq %u): in %ux%u at %u/16,%u/8, out %ux%u at"
+                    " %u,%u, colour %u, bt709 %u, key %s %06X%s\n", n, f.seq, f.in_w, f.in_h,
+                    f.s16, f.t8, f.out_w, f.out_h, f.out_x, f.out_y, f.color, f.bt709,
+                    f.key_on ? "on" : "off", f.key, s_film_state == 2 ? ", after the play step" : "");
+            n++;
+        } else if (was_up) {
+            fprintf(stderr, "[DS2] film: overlay down%s\n",
+                    s_film_state == 2 ? ", after the play step returned" : ", while playing");
+        }
+        was_up = up;
+        usleep(500 * 1000);
+        if (s_film_state == 2 && (after_ms += 500) >= 2000)
+            break;
+    }
+    free(px);
+    return NULL;
+}
+
 void sub_00102A20(void)
 {
     uint32_t self = g_ecx, player;
 
     if (!ds2_skip_intro) {
+        s_film_prefix = getenv("DS2_FILM_DUMP");
+        if (s_film_prefix && *s_film_prefix) {
+            s_film_state = 1;
+            if (pthread_create(&s_film_thread, NULL, film_loop, NULL) != 0)
+                s_film_prefix = NULL;
+            else
+                pthread_detach(s_film_thread);   /* runs on 2 s; the title doesn't wait */
+        }
         sub_00102A20_gen();
+        if (s_film_prefix && *s_film_prefix) {
+            fprintf(stderr, "[DS2] film: the play step returned\n");
+            s_film_state = 2;
+        }
         return;
     }
     player = MEM32(self + 0xC);
