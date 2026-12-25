@@ -25,6 +25,7 @@
 #define PYTHON "python/python.exe"
 #else
 #include <gnu/libc-version.h>
+#include <sys/stat.h>
 #define EXE ""
 #define TARGET "x86_64-linux-gnu.2.38"
 #define PYTHON "python/bin/python3.14"
@@ -95,10 +96,42 @@ static void make_dirs(const char *p)
     SDL_CreateDirectory(t);
 }
 
+/* a link to a file or a folder (SDL_GetPathInfo tells what it leads to) */
+static int is_link(const char *p)
+{
+#ifdef _WIN32
+    WCHAR *w = (WCHAR *)SDL_iconv_string("UTF-16LE", "UTF-8", p, SDL_strlen(p) + 1);
+    DWORD a = w ? GetFileAttributesW(w) : INVALID_FILE_ATTRIBUTES;
+    SDL_free(w);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    struct stat s;
+    return !lstat(p, &s) && S_ISLNK(s.st_mode);
+#endif
+}
+
+/* the full path of something that exists, links followed; 0 if there is none */
+static int real_path(char *out, size_t n, const char *p)
+{
+#ifdef _WIN32
+    char *r = _fullpath(NULL, p, 0);    /* (a link in it stays) */
+#else
+    char *r = realpath(p, NULL);
+#endif
+    int ok = r && SDL_strlcpy(out, r, n) < n;
+    free(r);
+    return ok;
+}
+
 static SDL_EnumerationResult remove_entry(void *ud, const char *dir, const char *name);
 
+/* A folder and what is in it. Of a link only the link goes, never what it leads to: that is the player's own. */
 static void remove_tree(const char *p)
 {
+    if (is_link(p)) {
+        SDL_RemovePath(p);
+        return;
+    }
     SDL_EnumerateDirectory(p, remove_entry, NULL);
     SDL_RemovePath(p);
 }
@@ -109,7 +142,7 @@ static SDL_EnumerationResult remove_entry(void *ud, const char *dir, const char 
     char p[1024];
     SDL_PathInfo i;
     SDL_snprintf(p, sizeof p, "%s%s", dir, name);   /* (dir ends in a separator) */
-    if (SDL_GetPathInfo(p, &i) && i.type == SDL_PATHTYPE_DIRECTORY)
+    if (!is_link(p) && SDL_GetPathInfo(p, &i) && i.type == SDL_PATHTYPE_DIRECTORY)
         remove_tree(p);
     else
         SDL_RemovePath(p);
@@ -225,19 +258,83 @@ static int game_installed(void)
     return is_game_folder(g);
 }
 
-/* the game's files from a folder or an image into game/ (tools/install.py) */
-static int install(const char *src)
+/* is p the folder dir, or in it? (both full paths) */
+static int inside(const char *p, const char *dir)
 {
-    char g[1024];
+    size_t n = SDL_strlen(dir);
+    return !SDL_strncmp(p, dir, n) && (!p[n] || p[n] == '/' || p[n] == '\\');
+}
+
+/* does the folder old hold anything that isn't in the folder new too? */
+typedef struct { const char *old, *new; int more; } Holds;
+
+static SDL_EnumerationResult holds_cb(void *ud, const char *dir, const char *name)
+{
+    Holds *h = ud;
+    char a[1024], b[1024];
+    SDL_PathInfo i;
+    SDL_snprintf(a, sizeof a, "%s%s", dir, name);   /* (dir ends in a separator) */
+    SDL_snprintf(b, sizeof b, "%s/%s", h->new, name);
+    if (is_link(a) || !exists(b)) {
+        h->more = 1;
+    } else if (SDL_GetPathInfo(a, &i) && i.type == SDL_PATHTYPE_DIRECTORY) {
+        Holds in = {a, b, 0};
+        if (!SDL_EnumerateDirectory(a, holds_cb, &in) || in.more)
+            h->more = 1;
+    }
+    return h->more ? SDL_ENUM_SUCCESS : SDL_ENUM_CONTINUE;
+}
+
+/* the new copy of the game takes the place of game/. A link there goes, not what it leads to; a folder with
+   anything of the player's in it is kept beside, as game.kept; an older copy goes. */
+static int replace_game(const char *fresh, const char *g)
+{
+    if (!is_link(g) && exists(g)) {
+        Holds h = {g, fresh, 0};
+        if (!SDL_EnumerateDirectory(g, holds_cb, &h) || h.more) {
+            char kept[1024];
+            path(kept, sizeof kept, user, "game.kept");
+            for (int k = 2; (exists(kept) || is_link(kept)) && k < 100; k++)
+                SDL_snprintf(kept, sizeof kept, "%s/game.kept-%d", user, k);
+            if (!SDL_RenamePath(g, kept))
+                return 0;
+            SDL_Log("game/ held other files too: it is now %s", kept);
+        }
+    }
+    remove_tree(g);
+    return SDL_RenamePath(fresh, g);
+}
+
+/* the game's files from a folder or an image into game/ (tools/install.py). They are copied into game.new and
+   checked there, and only then take game/'s place: a setup that fails leaves what was there. */
+static int install(const char *chosen)
+{
+    char g[1024], fresh[1024], src[1024], own[1024];
     path(g, sizeof g, user, "game");
+    path(fresh, sizeof fresh, user, "game.new");
+    if (!real_path(src, sizeof src, chosen)) {
+        say("Could not find that copy", chosen);
+        return 0;
+    }
+    /* Both folders are replaced, so the copy must not be in one of them. (Where game/ is a link, only the link
+       goes: what it leads to can be copied.) */
+    if ((!is_link(g) && real_path(own, sizeof own, g) && inside(src, own))
+        || (!is_link(fresh) && real_path(own, sizeof own, fresh) && inside(src, own))) {
+        say("That copy is in this program's own folder", "setup replaces that folder. Move your copy somewhere else, then choose it there.");
+        return 0;
+    }
     say("Copying the game's files", "checking each one against the known release (nothing on the disc is run, only read)");
     set_progress(-1);
-    remove_tree(g);                     /* (what a stopped run left) */
-    const char *args[] = {src, "--to", g, NULL};
+    remove_tree(fresh);                 /* (what a stopped run left) */
+    const char *args[] = {src, "--to", fresh, NULL};
     int code = run_tool("install.py", args);
     if (code != 0) {
-        remove_tree(g);
+        remove_tree(fresh);
         say(code == 2 ? "This isn't the known release of the game" : "Could not copy the game's files", last_output);
+        return 0;
+    }
+    if (!replace_game(fresh, g)) {
+        say("Could not put the game's files in place", SDL_GetError());
         return 0;
     }
     return 1;
