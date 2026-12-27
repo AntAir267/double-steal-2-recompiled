@@ -48,6 +48,9 @@ language = "english"
 [game]
 # Start at the title screen, without the Bunkasha logo movie.
 skip_intro = false
+# Pictures a second in missions and replays: 30 as on the console, or 60 (the
+# game's speed stays the same; about twice the work).
+frame_rate = 30
 # The controller hums with the engine's load whenever you accelerate, as on
 # the console (up to a third of full on both motors, which a modern pad
 # plays as a steady vibration). false keeps only the knocks: collisions,

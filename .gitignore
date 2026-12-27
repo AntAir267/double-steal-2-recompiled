@@ -24,5 +24,6 @@ __pycache__/
 # Logs
 *.log
 
-# The release script's tools (tools/release/linux.sh)
+# The game's own SDL2, for the download (tools/release/build.sh)
 /third_party
+release-out/

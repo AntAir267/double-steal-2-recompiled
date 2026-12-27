@@ -9,7 +9,10 @@
 #include <time.h>
 
 #include "recomp_types.h"
+#include "../frame60.h"
+#include "../main_menu.h"
 #include "../options_row.h"
+#include "../pc_page.h"
 #include "../settings.h"
 
 /* Return addresses on the guest stack, innermost first (FPO frames: a scan,
@@ -52,12 +55,15 @@ extern void sub_0008D820(void);         /* the player's destructor */
 extern void sub_0011ABB5(void);         /* operator delete */
 
 /* DS2_FILM_DUMP=<prefix> (a check's tool, tools/dev/film_check.sh): the title
- * flips no frame while the film plays, so frame dumps never show it. Every
- * 500 ms while the play step runs, and for 2 s after it returns, the
- * overlay's latest frame is composited over black at the display's size by
- * AntBox's own composite (xbox_pvideo_compose, the frame dumps' path) and
- * written as <prefix>NN.bmp, with a log line of its registers; the log says
- * when the overlay went down. */
+ * flips no frame while the film plays, so frame dumps never show it. While
+ * the play step runs, and for 2 s after it returns, every 16th overlay frame
+ * (by the overlay's own frame number, polled every 4 ms and taken 12 ms into
+ * the frame, so the picture behind a file name is the same on any PC that
+ * keeps up with the film) is composited
+ * over black at the display's size by AntBox's own composite
+ * (xbox_pvideo_compose, the frame dumps' path) and written as
+ * <prefix>SSSS.bmp, SSSS being that frame number, with a log line of its
+ * registers; the log says when the overlay went down. */
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -88,31 +94,39 @@ static void *film_loop(void *arg)
 {
     const uint32_t w = 1280, h = 720;   /* the 720p mode the checks run in */
     uint32_t *px = malloc((size_t)w * h * 4);
-    unsigned n = 0, after_ms = 0, was_up = 0;
+    unsigned n = 0, after_ms = 0, was_up = 0, last_seq = ~0u;
     (void)arg;
     while (px) {
         struct xbox_pvideo_frame f;
         int up = xbox_PvideoFrame(&f);
-        if (up) {
+        if (up && f.seq != last_seq && f.seq % 16 == 0) {
             char path[512];
-            unsigned i;
+            unsigned i, seq = f.seq;
+            /* Taken at the flip itself, the picture can still be the one before it on some PCs
+             * (2026-12-13: two PCs disagreed). Wait into the frame's ~31 ms and take it
+             * only if it's still this frame. */
+            usleep(12 * 1000);
+            up = xbox_PvideoFrame(&f);
+            if (!up || f.seq != seq)
+                continue;
+            last_seq = f.seq;
             for (i = 0; i < w * h; i++)
                 px[i] = 0xFF000000u;
             xbox_pvideo_compose(&f, px, w, w, h, w, h);
-            snprintf(path, sizeof path, "%s%02u.bmp", s_film_prefix, n);
+            snprintf(path, sizeof path, "%s%04u.bmp", s_film_prefix, f.seq);
             film_bmp(path, px, w, h);
             fprintf(stderr, "[DS2] film frame %u (seq %u): in %ux%u at %u/16,%u/8, out %ux%u at"
                     " %u,%u, colour %u, bt709 %u, key %s %06X%s\n", n, f.seq, f.in_w, f.in_h,
                     f.s16, f.t8, f.out_w, f.out_h, f.out_x, f.out_y, f.color, f.bt709,
                     f.key_on ? "on" : "off", f.key, s_film_state == 2 ? ", after the play step" : "");
             n++;
-        } else if (was_up) {
+        } else if (!up && was_up) {
             fprintf(stderr, "[DS2] film: overlay down%s\n",
                     s_film_state == 2 ? ", after the play step returned" : ", while playing");
         }
         was_up = up;
-        usleep(500 * 1000);
-        if (s_film_state == 2 && (after_ms += 500) >= 2000)
+        usleep(4 * 1000);
+        if (s_film_state == 2 && (after_ms += 4) >= 2000)
             break;
     }
     free(px);
@@ -179,37 +193,167 @@ void sub_00029610(void)
 
 
 /* A screen resource's finish (thiscall 0x000EB7A0): its XPR is in memory and
- * the layout is about to be parsed. For OPTIONS a copy with the PC SETTING
- * row is parsed instead (options_row.c). */
+ * the layout is about to be parsed. For the main menu a copy with the QUIT
+ * GAME row is parsed instead (main_menu.c), for OPTIONS one with the PC
+ * SETTING row (options_row.c). */
 extern void sub_000EB7A0_gen(void);
 void sub_000EB7A0(void)
 {
-    if (ds2_pc_setting_row())
+    if (!ds2_main_menu_patch(g_ecx) && ds2_pc_setting_row())
         ds2_options_row_patch(g_ecx);
     sub_000EB7A0_gen();
 }
 
+/* 60 pictures a second in a mission (frame60.c): its frame function
+ * (thiscall 0x00023800, no arguments), the logic step in its loop (thiscall
+ * 0x00019180: the step's index, ret 4), what closes each step (cdecl
+ * 0x00031560), and the main loop's sound step (0x000247A0: the seconds,
+ * ret 4). The return addresses tell the loop's calls from others'. */
+extern void sub_00023800_gen(void);
+void sub_00023800(void)
+{
+    ds2_frame_begin(g_ecx);
+    sub_00023800_gen();
+    ds2_frame_end();
+}
+
+extern void sub_00019180_gen(void);
+void sub_00019180(void)
+{
+    if (MEM32(g_esp) == 0x00023945u)
+        MEM32(g_esp + 4) = ds2_step_index(MEM32(g_esp + 4));
+    sub_00019180_gen();
+}
+
+extern void sub_00031560_gen(void);
+void sub_00031560(void)
+{
+    int step = MEM32(g_esp) == 0x00023A8Eu;
+
+    sub_00031560_gen();
+    if (step)
+        g_ebx = ds2_step_done(g_ebx);
+}
+
+extern void sub_000247A0_gen(void);
+void sub_000247A0(void)
+{
+    if (MEM32(g_esp) == 0x000123F6u) {
+        union { float f; uint32_t u; } s = { .u = MEM32(g_esp + 4) };
+        s.f = ds2_picture_seconds(s.f);
+        MEM32(g_esp + 4) = s.u;
+    }
+    sub_000247A0_gen();
+}
+
+/* The main menu's A (thiscall 0x00103700: the item, the owner, the input;
+ * ret 0xC). QUIT GAME asks as EXIT does. */
+extern void sub_00103700_gen(void);
+void sub_00103700(void)
+{
+    if (MEM16(g_esp + 4) == DS2_MENU_QUIT_ITEM) {
+        MEM16(g_esp + 4) = DS2_MENU_EXIT_ITEM;
+        ds2_main_menu_quit_asked(MEM32(g_esp + 8));
+    }
+    sub_00103700_gen();
+}
+
+/* Its owner's step (thiscall 0x00103950, no arguments): what QUIT GAME's
+ * question was answered. */
+extern void sub_00103950_gen(void);
+void sub_00103950(void)
+{
+    uint32_t owner = g_ecx;
+
+    sub_00103950_gen();
+    ds2_main_menu_step(owner);
+}
+
 /* The OPTIONS screen's A (thiscall 0x0010A900, the item first, ret 0xC):
  * items 6 to 8 are CONTROLLER SETTING, EXIT and RESET TO DEFAULT, any other
- * leaves the screen like EXIT. PC SETTING plays the menu's confirm, as
- * CONTROLLER SETTING does, and opens the overlay over the screen, which
- * stays as it was. */
+ * leaves the screen like EXIT. PC SETTING goes to its page as CONTROLLER
+ * SETTING does (pc_page.c); without one it plays the menu's confirm and
+ * opens the overlay over the screen, which stays as it was. */
 extern void sub_0010A900_gen(void);
 extern void sub_0008B960(void);         /* the menu sound player's play */
 void sub_0010A900(void)
 {
-    uint32_t esp0 = g_esp, self = g_ecx;
+    uint32_t esp0 = g_esp, self = g_ecx, owner = MEM32(g_esp + 8);
 
-    if (MEM16(g_esp + 4) != DS2_OPTIONS_PC_ITEM) {
+    if (ds2_pc_page_is(self)) {
+        ds2_pc_page_a(self, (int16_t)MEM16(g_esp + 4), owner);
+    } else if (MEM16(g_esp + 4) != DS2_OPTIONS_PC_ITEM) {
         sub_0010A900_gen();
         return;
+    } else if (!ds2_pc_page_open(owner, self)) {
+        g_ecx = 0x0042D708u;
+        PUSH32(g_esp, 0x2001);          /* confirm */
+        PUSH32(g_esp, 0x0010A954u); RECOMP_ABI_CALL(0x0008B960u, sub_0008B960);
+        ds2_pc_setting_open();
     }
-    g_ecx = 0x0042D708u;
-    PUSH32(g_esp, 0x2001);              /* confirm */
-    PUSH32(g_esp, 0x0010A954u); RECOMP_ABI_CALL(0x0008B960u, sub_0008B960);
     g_ecx = self;
-    ds2_pc_setting_open();
     g_esp = esp0 + 16;                  /* ret 0xC */
+}
+
+/* The rest of what PcSettingPage needs of the class and of the screens'
+ * owner (pc_page.c). OptionPages' step (thiscall 0x0010AB80, no arguments):
+ * the page is made after it, in a state it doesn't know. */
+extern void sub_0010AB80_gen(void);
+void sub_0010AB80(void)
+{
+    uint32_t owner = g_ecx;
+
+    sub_0010AB80_gen();
+    ds2_pc_page_step(owner);
+}
+
+/* OptionsScreen's draw (thiscall 0x0010A780, the quad pool, ret 4): its
+ * refresh of the volumes and switches writes through elements our page has
+ * not, so ours has its own, then the same draw. */
+extern void sub_0010A780_gen(void);
+extern void sub_000EA780(void);         /* the screen's draw(pool), ret 4 */
+void sub_0010A780(void)
+{
+    uint32_t self = g_ecx;
+
+    if (!ds2_pc_page_is(self)) {
+        sub_0010A780_gen();
+        return;
+    }
+    ds2_pc_page_refresh(self);
+    g_ecx = self;
+    sub_000EA780();                     /* on this call's own argument */
+}
+
+/* Its left and right (thiscall 0x0010A530: the element, the item, the owner,
+ * the input; ret 0x10), called for any input. */
+extern void sub_0010A530_gen(void);
+void sub_0010A530(void)
+{
+    uint32_t esp0 = g_esp, self = g_ecx;
+
+    if (!ds2_pc_page_is(self)) {
+        sub_0010A530_gen();
+        return;
+    }
+    ds2_pc_page_leftright(self, (int16_t)MEM16(g_esp + 8), MEM32(g_esp + 16));
+    g_ecx = self;
+    g_esp = esp0 + 20;
+}
+
+/* Its B (thiscall 0x0010AA30: the item, the owner, the input; ret 0xC). */
+extern void sub_0010AA30_gen(void);
+void sub_0010AA30(void)
+{
+    uint32_t esp0 = g_esp, self = g_ecx;
+
+    if (!ds2_pc_page_is(self)) {
+        sub_0010AA30_gen();
+        return;
+    }
+    ds2_pc_page_b(self, MEM32(g_esp + 8));
+    g_ecx = self;
+    g_esp = esp0 + 16;
 }
 
 /* The rumble manager's set (thiscall 0x0002F520, ret 0x10: pad, left and

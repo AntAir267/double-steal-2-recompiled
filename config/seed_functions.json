@@ -17,6 +17,6 @@
  },
  {
   "start": "0x00142F99",
-  "note": "D3DX's libjpeg error manager callback, installed by mov [eax+0xC], 0x00142F99 at 0x0014380F. It follows libjpeg's error_exit (0x00142F7D), which ends in a call to longjmp (0x0011C884) and a dead pop esi, so nothing before it returns and the fork's clean-start rule for immediates (3364bf7) no longer takes it as a function. Seeded to keep it [verified: disassembly], as the Wreckless port seeded its own D3DX callback after longjmp."
+  "note": "libjpeg's fill_input_buffer callback in D3DX's JPEG source manager, installed by mov [eax+0xC], 0x00142F99 at 0x0014380F. It follows libjpeg's error_exit (0x00142F7D), which ends in a call to longjmp (0x0011C884) and a dead pop esi, so nothing before it returns and the fork's clean-start rule for immediates (3364bf7) no longer takes it as a function. Seeded to keep it [verified: disassembly], as the Wreckless port seeded its own D3DX callback after longjmp."
  }
 ]

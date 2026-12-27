@@ -20,16 +20,15 @@ This project has no connection to the game's makers or to Microsoft.
   pause menu, retiring, the results, replays), saves, and English and Japanese.
 - Not tested: most missions, and playing start to finish. Clearing a mission
   takes a person; automated runs can only drive into one.
-- Played only on the author's computer: a GPD Win Max 2 (Ryzen AI 9 HX 370,
-  Radeon 890M, Mesa RADV) on Kubuntu. The unattended check (`tools/check.sh`:
-  build, then drive into mission 1) also passes on a Radeon 880M, on an NVIDIA
-  RTX 4070 with Vulkan's validation layers (2026-12-10), and on a Steam Deck
-  (the SteamOS build, 2026-11-24). Expect problems elsewhere, and please report them
+- Played only on the author's computer: a handheld PC with AMD's integrated
+  graphics (Mesa RADV), on Kubuntu. The unattended check (`tools/check.sh`:
+  build, then drive into mission 1) also passes on another AMD chip, on an
+  NVIDIA RTX card with Vulkan's validation layers (2026-12-10), and on a Steam
+  Deck (the SteamOS build, 2026-11-24). Expect problems elsewhere, and please report them
   in Issues.
 - Toolkit: [antbox](https://github.com/AntAir267/antbox) (AntBox, the Xbox
-  toolkit) at commit 3b5e7ab, named in `config/toolkit-commit`. The
-  0.1.0-alpha AppImage on the releases page is older (2026-11-01, antbox
-  a461793) and was run only on the Win Max 2.
+  toolkit) at commit 6fbbf84, named in `config/toolkit-commit`. The
+  0.2.0-alpha AppImage on the releases page is made from this version.
 - There is no Windows version yet.
 
 [ROADMAP.md](ROADMAP.md) has what is done and what is next, and
@@ -42,8 +41,9 @@ All optional, in the game's own OPTIONS menu under PC SETTING (see Settings):
 - The game's own 720p mode and widescreen, at twice the internal resolution
 - Anisotropic filtering and FXAA/SMAA
 - Controller or keyboard, and the game's Japanese or English text and speech
-- It runs at the game's own 30 frames a second. Faster is not an option: its
-  logic steps once a frame.
+- QUIT GAME in the main menu, which closes the program (the game's own EXIT goes to the title screen)
+- 60 frames a second in missions and replays, the game's speed unchanged (30,
+  the console's, is the default)
 
 ## Download (Linux)
 
@@ -51,7 +51,7 @@ The AppImage on the [releases page](https://github.com/AntAir267/double-steal-2-
 holds no part of the game. The first time you run it, it asks for your copy (a disc
 image, or a folder of the extracted game), checks every file against the known release,
 then translates the game and compiles it on your computer. That takes a few minutes, once,
-and about 430 MB in `~/.local/share/double-steal-2-recompiled`, with your saves. After
+and about 480 MB in `~/.local/share/double-steal-2-recompiled`, with your saves (about 810 MB while it works). After
 that it starts the game at once.
 
 It needs a 64-bit Linux with glibc 2.38 or newer (Ubuntu 24.04, Fedora 39 or later) and a
@@ -143,10 +143,18 @@ the triggers as well, as in the runtime's other games).
 ### Settings
 
 In the game: OPTIONS > PC SETTING (in the main menu's Options and the
-pause menu's), or Back + Start, or F1, anywhere. That opens the settings
-menu over the game, which pauses: Display (fullscreen, aspect ratio, how
-the window scales, the video mode, the picture area, the language, the logo
-movie), Graphics (render scale, anisotropic filtering, anti-aliasing,
+pause menu's). It is a page of the game's own with the main settings:
+aspect ratio, video mode, resolution, antialiasing, texture filter, frame
+rate and engine vibration. The resolution is the size of the game's
+picture: a size you choose is drawn exactly, and SCREEN is your screen's.
+(2560x1440, the setting at first, is twice the game's whole 720p frame, with
+the border it leaves for a TV.) Left and right change a
+setting, A keeps the changes and goes back, B undoes them. MORE SETTINGS on
+it opens the full settings menu, as do Back + Start and F1 anywhere.
+
+The full menu opens over the game, which pauses: Display (fullscreen, aspect ratio, how
+the window scales, the video mode, the picture area, the frame rate, the
+language, the logo movie, frame pacing), Graphics (resolution, anisotropic filtering, anti-aliasing,
 sharpening, texture sharpness), Audio, Input (deadzones, rumble strength,
 the engine's vibration, Nintendo layout), Power and Advanced (the performance overlay, bug reports). A
 setting tagged RESTART takes effect at the next start, and the menu offers
@@ -167,7 +175,7 @@ the menu shows such a setting locked.
 |---|---|---|---|---|
 | `display.hdtv` | `"720p"` | the dashboard's HDTV setting: the game's own 1280x720 mode; `"off"` for the console's 480-line picture | `display.hdtv` | `RECOMP_DISPLAY_HDTV` |
 | `display.widescreen` | `true` | the dashboard's 16:9 setting | `display.aspect` (`"4:3"`, `"16:9"`) | `RECOMP_DISPLAY_WIDESCREEN` |
-| `render.scale` | `2` | internal resolution: 2 draws everything at twice the size and filters it down | `graphics.render_scale` | `RECOMP_RENDER_SCALE` |
+| `render.scale` | `2` | internal resolution: `2` draws everything at twice the size and filters it down; or the size of the picture, `"1920x1080"`, `"1080p"` or `"screen"` | `graphics.render_scale` | `RECOMP_RENDER_SCALE` |
 | `graphics.aniso` | `"16"` | anisotropic filtering: `"off"`, `"2"` to `"16"` | `graphics.aniso` (`"16x"`) | `RECOMP_GFX_ANISO` |
 | `graphics.aa` | `"off"` | anti-aliasing of the finished frame: `"fxaa"`, `"smaa"` | `graphics.aa` | `RECOMP_GFX_AA` |
 | `present.crop` | `"clip"` | show only the part of the HD picture the game draws in (it keeps a TV-safe border) | `display.crop` | `RECOMP_PRESENT_CROP` |
@@ -175,6 +183,7 @@ the menu shows such a setting locked.
 | `present.fullscreen` | `false` | | `display.fullscreen` | `RECOMP_PRESENT_FULLSCREEN` |
 | `system.language` | `"english"` | `"japanese"` for the Japanese data on the disc | `system.language` | `RECOMP_LANGUAGE` |
 | `game.skip_intro` | `false` | start at the title screen, without the logo movie | `game.skip_intro` | `RECOMP_SKIP_INTRO` |
+| `game.frame_rate` | `30` | pictures a second in missions and replays: `30` or `60`; the game's speed is the same | `game.frame_rate` | `RECOMP_FRAME_RATE` |
 | `game.engine_vibration` | `false` | the controller hums with the engine's load whenever you accelerate, as on the console; off keeps only the knocks (collisions, rough road, the rev limiter) | `game.engine_vibration` | `RECOMP_ENGINE_VIBRATION` |
 
 The menu's other settings are the runtime's (its `docs/runtime/overlay.md`
@@ -244,6 +253,9 @@ the code that draws the settings page in the game's look from your own files.
 - [xenophobentx/xboxrecomp](https://github.com/xenophobentx/xboxrecomp/tree/takedawn):
   the `takedawn` branch, the runtime of the Burnout 3 port Takedawn, which antbox
   grew from (Vulkan renderer, Linux device traps, the settings overlay).
+- [Maslin0/DoubleSteal-XBERecomp](https://github.com/Maslin0/DoubleSteal-XBERecomp):
+  another port of this game, which found how it can draw 60 frames a second at
+  its own speed; the code here follows that method.
 - Bunkasha, for the game.
 
 ## License

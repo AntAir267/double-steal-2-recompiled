@@ -66,6 +66,7 @@
 #include "platform/recomp_exe_dir.h"
 #endif
 #include "platform/recomp_restart.h"   /* recomp_restart_init */
+#include "frame60.h"                   /* game.frame_rate */
 #include "settings.h"                  /* the settings overlay's side of this title */
 #include "skin.h"                      /* the overlay in the game's own look */
 #include "prof.h"                      /* DS2_PROFILE: where the main thread spends its time */
@@ -290,7 +291,7 @@ static int boot_and_run(void)
      * context 0x0013DED8). Method 13 runs an inserted callback, which is
      * how the title re-points the exit jumps of its index blocks between
      * uses; the takedawn branch runs the dispatcher where the GPU would
-     * stall (patches/xboxrecomp-takedawn.patch). */
+     * stall. */
     xbox_Nv2aSetSoftwareMethodHandler(0x00134B90u, 0x0013DED8u);
 #endif
 
@@ -467,14 +468,17 @@ int main(int argc, char **argv)
     /* The title's own keys ([game]); the environment wins over the file. */
     enhance_cfg_bind_env("game.skip_intro", RENV_SKIP_INTRO);
     enhance_cfg_bind_env("game.engine_vibration", RENV_ENGINE_VIBRATION);
+    enhance_cfg_bind_env("game.frame_rate", RENV_FRAME_RATE);
     /* enhance.toml's values as the overlay's defaults. */
     ds2_settings_finish();
     ds2_skip_intro = enhance_cfg_bool("game.skip_intro", 0);
     ds2_engine_vibration = enhance_cfg_bool("game.engine_vibration", 0);
+    ds2_frame_rate = enhance_cfg_int("game.frame_rate", 30) >= 60 ? 60 : 30;
     enhance_cfg_report_unused();
 #else
     ds2_skip_intro = recomp_env(RENV_SKIP_INTRO) && strcmp(recomp_env(RENV_SKIP_INTRO), "0");
     ds2_engine_vibration = recomp_env(RENV_ENGINE_VIBRATION) && strcmp(recomp_env(RENV_ENGINE_VIBRATION), "0");
+    ds2_frame_rate = recomp_env(RENV_FRAME_RATE) && atoi(recomp_env(RENV_FRAME_RATE)) >= 60 ? 60 : 30;
 #endif
 
     /* The native renderer's shaders built ahead of time, no window or game

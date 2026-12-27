@@ -18,7 +18,7 @@ each fix and why.
       in a window: late pads, unplugging, a pad resting off-centre. Rumble on all
       and a hands-on check with several real controllers are untested.
 - [ ] Controller: the host pad (SDL) through the emulated USB pad; keyboard.
-      Both pads on the Win Max are detected; scripted input drives the
+      Both pads of a handheld PC are detected; scripted input drives the
       game's own XPP driver; a hands-on check of the SDL mapping is left.
 - [x] Sound: captured through title, menus and a mission (audio_wav): no
       dropouts during play, no clipping, the limiter on 0.01-0.07% of
@@ -62,7 +62,7 @@ each fix and why.
 
 The project's rule: small enhancements are fine at any time and may be on by
 default, as long as the original look stays reachable in the options and
-the defaults hold the full frame rate on a GPD Win Max 2 (Radeon 890M). The
+the defaults hold the full frame rate on a handheld PC with AMD's integrated graphics. The
 defaults fit: 720p, render scale 2, 16x anisotropic and the picture crop can each be
 set back to the console's in PC SETTING. The serious, heavily involved
 enhancements (the "Later" item below) wait until the game is fully
@@ -78,7 +78,7 @@ motion, passes that can be toggled) belongs there.
       The default now.
 - [x] Widescreen 16:9 (`display.widescreen`): the game draws it in 720p.
 - [x] Render scale 2 in 720p: post chain, exposure and focus readbacks
-      right, 30 fps on the 890M. The default now. SD at scale 2 is fine too.
+      right, 30 fps on the handheld PC. The default now. SD at scale 2 is fine too.
 - [x] Distant trees were bare trunks: the runtime's cut-out mip rebuild
       scaled their alpha under the combiner's real cut; LOD clamps were
       read as whole levels (4.8 fixed point).
@@ -94,8 +94,8 @@ motion, passes that can be toggled) belongs there.
       illumination (Vulkan ray tracing where the GPU has it, with a
       fallback); ambient occlusion (SSAO/GTAO); better shadows than the
       game's shadow map. Each its own option, on or off by default as
-      suits; what is on must keep 30 fps on the Win Max's 890M, and the
-      heavier ones may need the RTX 4070 PC.
+      suits; what is on must keep 30 fps on the handheld PC, and the
+      heavier ones may need a desktop graphics card.
 
 ## 4. Quality of life
 
@@ -106,6 +106,14 @@ motion, passes that can be toggled) belongs there.
       logo movie), not the upscalers, and keeps changes in settings.toml
       beside the saves with enhance.toml as the defaults. Without Burnout
       3's art it draws its own look; no updater row (not set up).
+- [x] PC SETTING as a page of the game's own (2026-12-24):
+      seven settings, MORE SETTINGS (the overlay) and EXIT, drawn and run
+      by the game's own menu code, in the main and pause menus. Needs AntBox
+      antbox-20261223 or newer (the shared settings rows). NOTES.md, "PC
+      SETTING as a page".
+- [x] QUIT GAME in the main menu (2026-12-24): a seventh row under EXIT in
+      the game's own look; it asks "Are you sure?" as EXIT does, and YES
+      ends the program. NOTES.md, "QUIT GAME in the main menu".
 - [x] The settings in the game's own look, not Burnout's (2026-10-27): the
       PC SETTING page has the OPTIONS screen's frame, row
       plates, arrows and A / B prompts, a PC SETTING heading cut from the
@@ -141,11 +149,13 @@ motion, passes that can be toggled) belongs there.
       an Xbox-style pad); the runtime's keyboard map drives pad 1, with the
       arrows as the d-pad only (the game's d-pad works the camera while
       driving); the README has the game's layout and the keys.
-- [x] 60 fps: not safe. The logic steps once per frame: with the flip
-      pacing off the game flipped ~200 times a second and the mission's
-      time limit ran several times faster than real time. A 60 fps mode
-      would mean halving its timestep and every frame-counted timer, a
-      project of its own.
+- [x] 60 fps in missions and replays, as an option (30 stays the default):
+      each picture has two logic steps behind it, so the logic runs at 60 Hz
+      already and one step per picture is enough (NOTES.md, "60 fps"). The
+      mission lasts the same number of steps in both.
+- [ ] 60 fps on handhelds: a fast handheld PC holds it in mission 1; the Steam Deck
+      does not in the busy parts (45 to 58 at 2x, 49 to 60 at 1x). To do: the cost of
+      a picture on the push-buffer thread, and a person playing it.
 
 ## 5. Project
 
@@ -164,15 +174,15 @@ motion, passes that can be toggled) belongs there.
       24.04 container (glibc 2.38 needed; SteamOS has 2.41).
 - [x] A download with no part of the game in it: an AppImage whose launcher
       takes the player's copy, checks it and builds the game on their computer
-      (tools/release/linux.sh, NOTES.md "The download").
+      (tools/release/build.sh, NOTES.md "The download").
 - [ ] A Windows download: the game has not been built for Windows yet.
 
 ## 6. Remove the overhead
 
-The goal: the port should use a small fraction of a GPD Win Max 2's CPU and GPU, keep frame times
+The goal: the port should use a small fraction of a handheld PC's CPU and GPU, keep frame times
 steady and load quickly, by cutting the layers between the game and the
-hardware. The game's own timing stays exact (it steps once per frame at
-30 fps; see "60 fps" in NOTES.md), and the check must still pass. Simple,
+hardware. The game's own timing stays exact (60 logic steps a
+second, two for each picture at 30 fps; see "60 fps" in NOTES.md), and the check must still pass. Simple,
 safe wins any time; big restructures once the game is fully functional.
 Most of the layers (push-buffer interpretation, the kernel, D3D's MMIO,
 DirectSound) are the toolkit's, so those wins belong there; this game's own
@@ -184,7 +194,7 @@ are its hooks and anything title-specific.
 - [ ] Baseline, recorded in NOTES.md (CPU per thread and the executor's
       frame done headless, 2026-10-28): frame time (average and worst),
       CPU use per thread, GPU use, and load times (boot to title, menu to
-      mission) on the Win Max, windowed at the defaults, on the mission 1
+      mission) on the handheld PC, windowed at the defaults, on the mission 1
       route. Taken with nothing else running (the shared rules: no timing
       runs beside another game's).
 - [x] The KickOff spin: 90% of the main thread (DS2_PROFILE, src/game/prof.c),

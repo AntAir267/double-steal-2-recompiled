@@ -163,7 +163,7 @@ outlines) and white flashes on crashes.
 Boots through the first-run cache install (pkfiles0/1 into Z:), the LOGO1
 intro (no picture: the PVIDEO overlay is not displayed), the animated title
 and PRESS START, and the attract demo renders in 3D (cars, streets,
-the logo in the corner), headless on the Radeon 890M.
+the logo in the corner), headless on an AMD GPU.
 
 Colours fixed (above). With a scripted pad (RECOMP_PAD_SCRIPT) the menus
 work (main menu, game data, police station, mission select, car select)
@@ -194,7 +194,8 @@ HUD on top, inside the TV-safe area: every front-buffer draw is clipped to
   presents the mode, not the clip (columns as well as lines).
 - On a monitor the safe-area border shows. present.crop = "clip" (new)
   shows only the part of each frame the title drew in: 1152x648, exactly
-  16:9. SD frames are drawn edge to edge, so it changes nothing there.
+  16:9. In the 480-line modes it is 640x436, or 654x436 of 720x480 in
+  widescreen, so those are cut as well [measured 2026-12-23].
 
 ## The intro movie, 2026-10-24
 
@@ -401,7 +402,7 @@ code in podman (localhost/ds2-build:24.04, container/: Ubuntu 24.04, Clang
 ## The download, 2026-11-01
 
 The method of the Test Drive 6 and 1NSANE ports' downloads: an AppImage with no
-part of the game in it (launcher/launcher.c, tools/release/linux.sh). The
+part of the game in it (launcher/launcher.c, tools/release/build.sh). The
 launcher asks for the player's copy; tools/install.py reads a folder or a disc
 image (its own small XDVDFS reader, at the partition offsets of an extracted
 image, XGD1, XGD2 and XGD3) and checks each file against tools/disc.manifest;
@@ -437,15 +438,15 @@ eye the same menus, cutscene and driving as Standard at the same dumps. Not look
 other missions, night, replays, Japanese, frame times.
 
 2026-11-24, on the toolkit with upstream v0.17's translator fixes (public 6c71b2d): the mission 1
-drive passes on both renderers on an RTX 4070 and a Radeon 880M. With the Vulkan validation layers
-(RTX 4070), Standard logs 10 errors (a depth buffer sampled while still in its drawing layout) and
+drive passes on both renderers on NVIDIA and AMD. With the Vulkan validation layers
+(NVIDIA), Standard logs 10 errors (a depth buffer sampled while still in its drawing layout) and
 Native 48 (descriptor sets not bound, timestamp queries not reset); the previous toolkit logs the
 same [verified: an A/B on the same machine]. They are the toolkit's to fix; NVIDIA's driver
 tolerates them.
 
 2026-12-10, on antbox bf2496bf (public 3b5e7ab; the translator and the function detector changed,
 so the code was regenerated: 10,441 functions, 14 new, none failed): the drive passes on both
-renderers on the RTX 4070 and the Radeon 880M, and the validation layers (RTX 4070) report no errors
+renderers on NVIDIA and AMD, and the validation layers (NVIDIA) report no errors
 on either renderer, the 10 and 48 above fixed in the toolkit [verified: the drive's logs on each].
 In a window (not the headless drive) they report one, an image view made on a transfer-only image
 when the presenter's supersampling starts (VUID-VkImageViewCreateInfo-image-04441), passed to the
@@ -460,6 +461,21 @@ overlay's frame every 500 ms through the toolkit's own composite: the logo, cent
 expected. It ends straight into the title: the overlay is down right after the play step returns,
 before the title's first flip at 5.7 s (as before), and nothing of it shows over the title in the
 frame dumps or the window shots [verified: the same runs].
+
+2026-12-11, on antbox e67522f2 (lifter fixes found by a CPU emulator difftest, and a workaround for a
+clang 20 miscompile of byte and word loads; regenerated: 0 failed): the drive passes on both renderers
+on AMD and NVIDIA, the validation layers (NVIDIA) report no errors headless or in a
+window at 2560x1440, the window error above fixed in the toolkit, and the logo film is as above
+[verified: the drive's and the film check's logs]. With RECOMP_SEH=1 (every raised exception through
+the title's own handlers) the drive passes too, and DS2 raises none in it.
+
+2026-12-12, on antbox 808a512d (flags kept across flag-neutral instructions, fcomi, comiss and cmpxchg
+setting CF, no fused multiply-adds, and several renderer fixes; regenerated: 0 failed): the drive passes
+on both renderers on AMD and NVIDIA, with no validation errors headless or in a window,
+and the logo film's frames are identical to the previous release's [verified: the drive's and the film
+check's logs and pictures]. On the Steam Deck the drive passes; in the mission 9 frames in about 1,750
+took 45 ms or more, as on the previous Deck build, and the long stalls while loading are gone
+[verified: the toolkit's frame-time trace, two drives of each build, interleaved].
 
 `--precache LIST XBE` builds the native renderer's shaders ahead of time and returns
 nvr_precache_main's result (4 without native selected). The launcher passes
@@ -479,8 +495,8 @@ Back + Start and F1 open it too.
   animations. The screen's code (vtable 0x001CA72C) finds elements by name
   and switches on an element's item number (sub_0010A900, A; sub_0010A530,
   left and right); the menu code moves the cursor by the up and down links
-  each element carries (element index deltas). options_row.c has the
-  format in its header; work/opt/lay2.py and anim.py dump one.
+  each element carries (element index deltas). screen_res.h has the
+  format; work/opt/lay2.py and anim.py dump one.
 - When a screen resource is about to parse its layout (sub_000EB7A0, the
   XPR loaded and its textures registered), a copy with the row added is
   built and parsed instead: two pictures, the row and its hint (item 10,
@@ -519,6 +535,101 @@ Back + Start and F1 open it too.
   the 2D and texture upscalers, the overscan crop, the button prompt sets.
 - work/opt/test_row.c runs options_row.c on the extracted Options.xpr in a
   fake guest memory, for both languages and the other screens' files.
+
+## QUIT GAME in the main menu, 2026-12-24
+
+The menu's EXIT goes back to the title screen, and nothing in the game ended
+the program. The main menu has a seventh row now, QUIT GAME, under EXIT.
+[verified: decompiled code and layout files, unless marked]
+
+- MainMenu.xpr: a layout of 23 pictures and two pages, MainMenuPage (28
+  elements, 19 animations) and SurePage ("Are you sure?"), MainMenu.tga
+  (1024x512 DXT5) and Help.tga (512x256 DXT1); the layout block is the same
+  in the English and Japanese packs, only the hints' pictures differ. The
+  rows are at 89 + 40 n; the seventh place was free, so nothing moves.
+- main_menu.c adds the row as options_row.c does its own (what the two share
+  is in screen_res.c): a copy of the layout with EXIT's label, arrows, hint
+  and animations again one row down, the up and down links through it, and
+  its slide and fade at the start one step after EXIT's. The arrows stand as
+  far apart as PLAY GAME's, whose label is as wide.
+- The rows' boxes are part of the backdrop, not elements: the sixth one's
+  DXT blocks are copied 40 lines down. The label is cut from the menu's
+  letters: the lettering has no Q, so it is the O of OPTIONS with the foot of
+  EXIT's I as its tail; U comes from DUEL MODE, a row whose label and hint
+  are in the pictures and which the game never shows. The hint is "Close the
+  game" from the other hints' words; in Japanese ゲームを終了する in the
+  game's text font (arial32.bmf), as no hint has the words.
+- The menu's owner (MainMenuPages) is a state machine, its step 0x00103950,
+  the state at +0x40: 1 the menu, 9 makes SurePage, 10 waits for its answer,
+  YES fades out into 0xB, which sets +0x38 = 2 (the title) and +0x3C = 1
+  (done); NO goes back to 1. A on EXIT (0x00103700, item 6) and B
+  (0x00103820) only set state 9. QUIT GAME (item 7) is handed to EXIT's case
+  and remembered; when the step then says done, to the title, the hook takes
+  that back, so that the screen stays black, and ends the program.
+- The end is the overlay's Quit game's: settings written,
+  recomp_quit_request, then SDL_QUIT, the window's own close event
+  (settings.c, ds2_quit_game). Without a window the runtime's exit hooks
+  run and the process ends without exit()'s destructors, which crashed in
+  the graphics driver while the drawing thread was still in it.
+- The saves are written inside the main thread's own calls (0x00020FD0), so
+  none is under way while the menu's step runs.
+- PLAY GAME's up goes to QUIT GAME now, not to EXIT.
+- Check: tools/dev/menu_check.sh with QUITROW=1.
+
+## PC SETTING as a page, 2026-12-23
+
+PC SETTING opens a page of the game's own instead of the overlay (which MORE
+SETTINGS on it opens). [verified: DS2's disassembly and layout files, unless
+marked; the runs: tools/dev/menu_check.sh]
+
+- OptionPages (ctor 0x0010AB20) runs OPTIONS for both menus: +0x04 the element
+  list, +0x08 the fade, +0x0C and +0x10 the Options and ControllerSetting
+  resources, +0x18 the state, +0x1C the next state, +0x20 2 while fading out,
+  +0x24 and +0x28 the two pages, +0x30 the item OPTIONS opens on, +0x2C
+  whether resources are let go between pages (the pause menu). 0x0010AB80
+  steps it: 0 load and make OptionPage, 1 run it, 2 and 3 the same for
+  ControllerSettingPage, 4 leave. A next state over 4 is stored and nothing
+  else happens (cmp eax,4 / ja at 0x0010ABBE), so ours is 5: once the fade out
+  has ended, the wrapper makes the page in +0x24 and sets 1.
+- One resource can hold several pages (MainMenu.xpr 2, PauseMenu.xpr 24);
+  UIElementList_TryCreate (0x00110330) makes one by name. The parser
+  (0x000EA520) turns the offsets of track lists into addresses but not those
+  in tracks of types 1 to 6, 8 and 9, so animations can share tracks: the
+  nine rows share the hint's fade and slide and the end marks.
+- An element's flags (+0x08): 1 centred, 2 right-aligned, 0x20 a row the
+  cursor stops at, 0x100 hidden unless selected, 0x200 selected with its
+  parent. Text elements (kind 2) take the same, so labels are rows too.
+- 0x000EBD00 handles input: up and down follow the links in the layout and
+  skip a disabled row (byte +0x25), then slot +0x1C gets left and right, +0x20
+  A or Start, +0x24 B or Back. The class's draw, 0x0010A780, first refreshes
+  the volumes and switches through elements our page doesn't have, so our
+  page skips it and calls the draw behind it (0x000EA780).
+- An object is ours when its layout record's name is PcSettingPage. Its
+  address won't do: the next OPTIONS page is often made where ours was.
+- The right arrow stands beyond the row's longest value, measured with the
+  game's own text measure (0x000E9F00) when the page opens, and written into
+  the flash's track.
+- RESOLUTION shows the size the next start draws (AntBox's
+  xbox_SettingsBaseSizeFn asks settings.c for the frame at 1x): 1280x720 times it in the 720p
+  video mode, else 720x480 with a widescreen aspect ratio and 640x480 with
+  4:3. It follows ASPECT RATIO and VIDEO MODE on the page. That is
+  the whole frame, as the renderer allocates it; the game draws inside a
+  TV-safe border, 1152x648 of 1280x720 and 640x436 of 640x480 [measured: the
+  runtime's surface and clip lines].
+  Since antbox-20261225 the row offers sizes, not whole steps: a size chosen
+  is that of the part inside the border (settings.c, shown_size), so
+  1920x1080 is drawn in a frame of 2134x1200 [verified: the runtime's "the
+  picture is drawn at" line and its render targets]. An older settings.toml's
+  render_scale = 1 to 4 is still a step, and reads as the whole frame's size.
+- The hint's colour is the selected value's (0xFFA800): the game's hint
+  pictures come out the same (191, 121, 0) [measured: frame dumps].
+- Two toolkits behind one path (third_party/antbox a link, or a candidate put
+  in its place) broke a build: ninja goes by file dates and kept the other
+  one's objects, so the game crashed at its start. rc_build.sh and check.sh
+  now start build/check over when the toolkit's real folder is another.
+- A save folder without a saved game asks for a name first, and a pad script
+  then runs one screen early. The script's clock also starts seconds after
+  the process, so a run needs that much longer than its last press.
 
 ## The overlay in the game's look, 2026-10-27
 
@@ -763,8 +874,8 @@ starts gone, none new, no generated body changed.
   0x001B2BE8), 0x0043AB38 (in the DOLBY section, the DSP's program, stored
   by DirectSound at 0x0016BBBA). The stub 0x001B2A99, inside that table,
   went with it (16 stubs -> 15).
-- One was a real function: 0x00142F99, libjpeg's error manager callback in
-  D3DX, installed at 0x0014380F (mov [eax+0xC]). It follows error_exit
+- One was a real function: 0x00142F99, libjpeg's fill_input_buffer callback in
+  D3DX (first taken for an error callback), installed at 0x0014380F (mov [eax+0xC]). It follows error_exit
   (0x00142F7D), which ends in a call to longjmp (0x0011C884) and a dead
   pop esi, so the rule cannot see that nothing runs into it. Seeded
   (config/seed_functions.json), as the Wreckless port did for its own.
@@ -777,6 +888,33 @@ per frame. With RECOMP_FLIP_PACING=0 it flipped about 200 times a second
 (the window still showed ~27) and mission 1's time limit fell 111 units in
 well under a minute of wall time. So no 60 fps option: it would need the
 timestep found and halved, and every frame-counted timer with it.
+
+**Corrected 2026-12-24: the conclusion was wrong.** The run above drew more
+frames, each with its full logic, so of course it ran fast. The frame function
+(0x00023800) runs up to two logic steps for each picture (0x00019180, called
+with the step's index 0 or 1, closed by 0x00031560; the loop ends at ebx = 2),
+then draws once [verified: the decompile and the generated code]. So the logic
+steps at 60 Hz and nothing needs halving: 60 fps is one step per picture and a
+flip on every vblank, with a second step when the logic is behind.
+
+**Built 2026-12-24** (src/game/frame60.c, whose header says how; game.frame_rate,
+30 or 60, live, 30 the default). At 60 the loop ends after one step; Direct3D's
+swap interval (0x0013C20C) is 1 while the frame function runs; the sound manager
+gets the time of the steps that ran instead of 1/30 s. The second step still
+follows when the logic is 0.75 of a step behind the clock (a slow PC loses
+pictures, not speed) and when the step changed the game's state: without it,
+leaving a mission draws a scene already freed. The method and that trap are from
+Maslin0's DoubleSteal-XBERecomp (commits c9a93d1 and ab50865), credited in the
+file and the README. Nothing that runs once a picture has a clock of its own
+[verified: a scan of the code reached only from there: no 1/30 or 1/60, no rand()].
+The front end (title, main menu, garage, demo: 0x00013600) has 1/30 s clocks for
+each picture and stays at 30.
+
+tools/dev/frame60_check.sh compares the two [verified: 20261224-204616-469, an
+RTX 3060]: mission 1 from its start to the time limit is 18,633 steps at 30 and at
+60, 310.7 s and 310.6 s; its opening film 1,386 steps and 23.1 s in both; 60.0
+steps a second in every state, 30.0 and 60.0 pictures; the result, the replay,
+pause and Retire work at 60.
 
 Open:
 - Outdoor night driving, the other missions (clearing mission 1 means

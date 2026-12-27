@@ -6,8 +6,7 @@
 # build/deck/bin; package.sh DS2_BIN=... packages it.
 set -euo pipefail
 DS2="$(cd "$(dirname "$0")/.." && pwd)"
-RT="${XBOXRECOMP_DIR:-$DS2/../xboxrecomp-takedawn}"
-[ -d "$RT" ] || RT="$DS2/../antbox"
+RT="${XBOXRECOMP_DIR:-$DS2/../antbox}"
 B="${DS2_BUILD_DIR:-$DS2/build/deck}"
 # Every time, so an option added since (the settings overlay) reaches a tree
 # configured before it; cheap once configured.

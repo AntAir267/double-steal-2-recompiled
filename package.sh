@@ -14,8 +14,7 @@
 set -euo pipefail
 
 DS2="$(cd "$(dirname "$0")" && pwd)"
-RT="${XBOXRECOMP_DIR:-$DS2/../xboxrecomp-takedawn}"
-[ -d "$RT" ] || RT="$DS2/../antbox"
+RT="${XBOXRECOMP_DIR:-$DS2/../antbox}"
 DEST="${1:-$DS2/dist/doublesteal2}"
 
 BIN="${DS2_BIN:-$DS2/bin/doublesteal2}"

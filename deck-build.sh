@@ -5,9 +5,7 @@
 #   ./deck-build.sh && DS2_BIN=build/deck/bin/doublesteal2 ./package.sh DEST
 set -euo pipefail
 DS2="$(cd "$(dirname "$0")" && pwd)"
-T="${XBOXRECOMP_DIR:-$DS2/../xboxrecomp-takedawn}"
-[ -d "$T" ] || T="$DS2/../antbox"
-RT="$(cd "$T" && pwd)"
+RT="$(cd "${XBOXRECOMP_DIR:-$DS2/../antbox}" && pwd)"
 IMAGE=localhost/ds2-build:24.04
 podman image exists "$IMAGE" || podman build -t "$IMAGE" -f "$DS2/container/Containerfile" "$DS2/container"
 mkdir -p "$DS2/build"

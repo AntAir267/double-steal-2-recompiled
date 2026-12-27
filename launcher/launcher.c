@@ -350,6 +350,14 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+/* What the translated C is compiled with, besides the folders: the settings of the build that was tested, or the game comes
+   out subtly another (x86's arithmetic wraps; every multiply is rounded before the add; clang's byte and word loads; musl's
+   sines). tools/release/build.sh reads this list and compares it with that build's. */
+static const char *const gen_flags[] = {
+    "-std=gnu11", "-O2", "-DNDEBUG", "-D_GNU_SOURCE", "-DNOMINMAX", "-fno-sanitize=undefined",
+    "-fwrapv", "-ffp-contract=off", "-fno-math-errno", "-mllvm", "--fixup-byte-word-insts=false", "-DRECOMP_PORTABLE_MATH=1",
+};
+
 /* default.xbe to C, then compiled (several at once) and linked with the runtime */
 static int build_game(void)
 {
@@ -417,9 +425,10 @@ static int build_game(void)
             char src[1024];
             path(src, sizeof src, gen, names[next]);
             SDL_snprintf(objs[next], sizeof objs[0], "%s/%.*s.o", obj, (int)(SDL_strlen(names[next]) - 2), names[next]);
-            const char *argv[] = {zig, "cc", "-target", TARGET, "-std=gnu11", "-O2", "-DNDEBUG", "-w",
-                                  "-fno-sanitize=undefined", "-fPIE", "-D_GNU_SOURCE", "-DNOMINMAX",
-                                  "-include", xrlog, "-I", inc, "-I", gen, "-c", src, "-o", objs[next], NULL};
+            const char *rest[] = {"-w", "-fPIE", "-include", xrlog, "-I", inc, "-I", gen, "-c", src, "-o", objs[next], NULL};
+            const char *argv[4 + SDL_arraysize(gen_flags) + SDL_arraysize(rest)] = {zig, "cc", "-target", TARGET};
+            SDL_memcpy(argv + 4, gen_flags, sizeof gen_flags);
+            SDL_memcpy(argv + 4 + SDL_arraysize(gen_flags), rest, sizeof rest);
             procs[j] = spawn(argv);
             if (!procs[j]) {
                 SDL_snprintf(last_output, sizeof last_output, "cannot start the compiler: %s", SDL_GetError());
@@ -598,6 +607,11 @@ static void launch_game(int argc, char **argv)
     path(save, sizeof save, user, "save");
     path(game, sizeof game, user, "game");
     make_dirs(save);
+    /* The AppImage's own variables: a game that restarts itself would take them to mean that it is the AppImage, and start
+       that in its place; and with a folder "data" beside the AppImage it would keep its files there. */
+    static const char *const ours[] = {"APPIMAGE", "APPDIR", "ARGV0", "OWD"};
+    for (size_t i = 0; i < SDL_arraysize(ours); i++)
+        SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), ours[i]);
     /* The native renderer's shader list, built in the background of a run: only that renderer reads these. */
     char shader_list[1024], xbe[1024];
     path(shader_list, sizeof shader_list, bundle, "tools/ds2.nvrptr");

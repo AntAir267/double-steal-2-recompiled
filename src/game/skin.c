@@ -28,7 +28,7 @@
 /* A toolkit without the skin API (antbox before it) builds the stubs. */
 #if defined(XBOX_OVERLAY_HAS_SKIN)
 
-#include "options_row.h"            /* ds2_dxt_to_rgba */
+#include "screen_res.h"             /* ds2_dxt_to_rgba */
 
 static char s_game[1024], s_save[1024];
 static int s_done;
@@ -461,6 +461,8 @@ out:
 #define OPTIONS_TEX0_HASH 0xbe9aae449a47acf0ull           /* Options.xpr, the whole first texture */
 #define CTL_HEADING_HASH  0xd2783ddde754de07ull           /* ControllerSetting.xpr, (0, 420)-(360, 452) */
 
+static pic s_heading;                   /* kept for the game's own page (options_row.c) */
+
 static void set_pic(xbox_overlay_picture *d, pic p, float x, float y)
 {
     d->rgba = p.rgba;
@@ -529,6 +531,11 @@ static int apply(void)
             { c, 420, 215.0f, 351.0f, 9.0f },      /* SETTING */
         };
         pics[np] = heading(pc, 3);
+        if (!s_heading.rgba && pics[np].rgba && (s_heading.rgba = malloc((size_t)pics[np].w * (size_t)pics[np].h * 4))) {
+            s_heading.w = pics[np].w;
+            s_heading.h = pics[np].h;
+            memcpy(s_heading.rgba, pics[np].rgba, (size_t)s_heading.w * (size_t)s_heading.h * 4);
+        }
         set_pic(&k.title, pics[np++], 40, 30);  /* where OPTIONS is (the layout's Title) */
     }
     k.tabs_y = 76.0f;
@@ -580,9 +587,74 @@ void ds2_skin_retry(void)
         s_snd_done = menu_sounds();
 }
 
+const uint8_t *ds2_skin_heading(int *w)
+{
+    ds2_skin_retry();
+    *w = s_heading.rgba && s_heading.h == 32 ? s_heading.w : 0;
+    return *w ? s_heading.rgba : NULL;
+}
+
+int ds2_skin_text(const unsigned short *text, int n, uint8_t *rgba, int w, int h, int base)
+{
+    static const uint8_t amber[3] = { 255, 168, 0 };
+    char path[1200];
+    size_t n_font = 0;
+    uint8_t *font, *al = calloc((size_t)w, (size_t)h), one[64 * 64], hdr[5];
+    int x = 0, i, xx, yy, k, ok = 0;
+    bmf f;
+
+    snprintf(path, sizeof path, "%s/data/fonts/arial32.bmf", s_game);
+    font = read_file(path, &n_font);
+    if (!font || !al || !bmf_open(&f, font, n_font))
+        goto out;
+    for (i = 0; i < n; i++) {
+        const int g = bmf_index(&f, text[i]);
+        if (g < 0 || !bmf_glyph(&f, g, hdr, one, (int)sizeof one))
+            goto out;
+        x += hdr[2];
+    }
+    x = (w - x) / 2;
+    for (i = 0; i < n; i++) {
+        bmf_glyph(&f, bmf_index(&f, text[i]), hdr, one, (int)sizeof one);
+        for (yy = 0; yy < hdr[0]; yy++)
+            for (xx = 0; xx <= hdr[1]; xx++) {          /* a texel bolder, as in font_atlas */
+                const int l = xx < hdr[1] ? one[yy * hdr[1] + xx] : 0, r = xx ? one[yy * hdr[1] + xx - 1] : 0;
+                const int tx = x + (int8_t)hdr[3] + xx, ty = base - (int8_t)hdr[4] + yy, v = l > r ? l : r;
+                if (tx >= 1 && tx < w - 1 && ty >= 1 && ty < h - 1 && v > al[ty * w + tx])
+                    al[ty * w + tx] = (uint8_t)v;
+            }
+        x += hdr[2];
+    }
+    for (yy = 1; yy < h - 1; yy++)
+        for (xx = 1; xx < w - 1; xx++) {
+            const int v = al[yy * w + xx];
+            uint8_t *p = rgba + ((size_t)yy * w + xx) * 4;
+            int edge = 0, dx, dy;
+            for (dy = -1; dy <= 1; dy++)
+                for (dx = -1; dx <= 1; dx++)
+                    edge |= al[(yy + dy) * w + xx + dx] > 96;
+            if (!edge && v <= 40)
+                continue;
+            for (k = 0; k < 3; k++)
+                p[k] = (uint8_t)(amber[k] * v / 255);
+            p[3] = 255;
+        }
+    ok = 1;
+out:
+    free(al);
+    free(font);
+    return ok;
+}
+
 #else
 
 void ds2_skin_init(const char *game_dir, const char *save_dir) { (void)game_dir; (void)save_dir; }
 void ds2_skin_retry(void) {}
+const uint8_t *ds2_skin_heading(int *w) { *w = 0; return NULL; }
+int ds2_skin_text(const unsigned short *text, int n, uint8_t *rgba, int w, int h, int base)
+{
+    (void)text; (void)n; (void)rgba; (void)w; (void)h; (void)base;
+    return 0;
+}
 
 #endif

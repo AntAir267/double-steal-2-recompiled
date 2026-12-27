@@ -11,7 +11,11 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${DS2_GEN_DIR}/*.c")
 add_executable(doublesteal2
     main.c
     settings.c
+    screen_res.c
     options_row.c
+    frame60.c
+    main_menu.c
+    pc_page.c
     skin.c
     prof.c
     recomp/recomp_manual.c

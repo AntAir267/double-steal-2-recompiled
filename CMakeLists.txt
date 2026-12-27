@@ -4,8 +4,7 @@ project(doublesteal2_recomp C)
 # Double-S.T.E.A.L: The Second Clash (Xbox, 2004) - Static Recompilation
 #
 # Built the way sp00nznet/wreckless builds the first game: the toolkit is a
-# dependency beside this checkout (antbox, as ../xboxrecomp-takedawn if that
-# is there, else ../antbox), not a copy. This repository holds only the
+# dependency beside this checkout (../antbox), not a copy. This repository holds only the
 # per-title work.
 
 set(CMAKE_C_STANDARD 11)
@@ -13,12 +12,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp-takedawn")
-    set(DS2_DEFAULT_TOOLKIT "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp-takedawn")
-else()
-    set(DS2_DEFAULT_TOOLKIT "${CMAKE_CURRENT_SOURCE_DIR}/../antbox")
-endif()
-set(XBOXRECOMP_DIR "${DS2_DEFAULT_TOOLKIT}" CACHE PATH "Path to the toolkit (antbox)")
+set(XBOXRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../antbox" CACHE PATH "Path to the toolkit (antbox)")
 
 # Off Windows the kernel links OpenSSL::Crypto but finds it in its own
 # subdirectory, where the imported target is invisible to the executable;
